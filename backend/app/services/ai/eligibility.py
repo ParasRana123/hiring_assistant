@@ -6,7 +6,7 @@ from typing import Any, List, Optional
 from app.core.config import get_settings
 from app.models.enums import EligibilityDecision, OpportunityCategory, SourceType
 from app.schemas import EligibilityEvaluationResult, ExtractedOpportunityPayload
-from app.services.ai.extractor import SENIOR_TITLE_KEYWORDS, TECH_ROLE_KEYWORDS
+from app.services.ai.extractor import SENIOR_TITLE_KEYWORDS, has_tech_keyword
 
 
 def _has_senior_title(title: Optional[str]) -> bool:
@@ -17,8 +17,7 @@ def _has_senior_title(title: Optional[str]) -> bool:
 
 
 def _has_tech_role(title: Optional[str], summary: Optional[str]) -> bool:
-    combined = f"{title or ''} {summary or ''}".lower()
-    return any(kw in combined for kw in TECH_ROLE_KEYWORDS)
+    return has_tech_keyword(f"{title or ''} {summary or ''}")
 
 
 def compute_relevance_score(

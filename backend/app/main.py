@@ -14,9 +14,10 @@ from app.api.routes import (
     settings as settings_routes,
     watchlist,
 )
+from app.api.routes.watchlist import ensure_default_watchlist_seeded
 from app.core.config import get_settings
 from app.core.logging import setup_logging
-from app.db.session import init_db
+from app.db.session import SessionLocal, init_db
 from app.workers.scheduler import start_scheduler, stop_scheduler
 
 logger = logging.getLogger(__name__)
@@ -24,10 +25,16 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize logging, database schema, and background scheduler."""
+    """Initialize logging, database schema, default watchlist, and background scheduler."""
     settings = get_settings()
     setup_logging("DEBUG" if settings.debug else "INFO")
     init_db()
+    if settings.enable_scheduler:
+        db = SessionLocal()
+        try:
+            ensure_default_watchlist_seeded(db, only_if_empty=True)
+        finally:
+            db.close()
     start_scheduler()
     logger.info("Hiring Radar API started", extra={"event": "startup"})
     yield

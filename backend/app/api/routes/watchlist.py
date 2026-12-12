@@ -14,9 +14,17 @@ from app.services.monitors.global_discovery import probe_company_ats_board
 router = APIRouter(prefix="/api/v1/watchlist", tags=["watchlist"])
 
 DEFAULT_SEED_COMPANIES = [
-    ("Stripe", "Fintech", "greenhouse", "stripe", None),
+    ("Notion", "Productivity & AI", "ashby", "notion", None),
+    ("Perplexity", "AI Search", "ashby", "perplexity", None),
+    ("MongoDB", "Databases & Cloud", "greenhouse", "mongodb", None),
     ("Figma", "Design & SaaS", "greenhouse", "figma", None),
     ("Databricks", "Data & AI", "greenhouse", "databricks", None),
+    ("Datadog", "Observability", "greenhouse", "datadog", None),
+    ("Cloudflare", "Cloud & Security", "greenhouse", "cloudflare", None),
+    ("Coinbase", "Fintech & Crypto", "greenhouse", "coinbase", None),
+    ("Stripe", "Fintech", "greenhouse", "stripe", None),
+    ("Palantir", "Data & AI", "lever", "palantir", None),
+    ("Ramp", "Fintech", "ashby", "ramp", None),
     ("Linear", "Developer Tools", "ashby", "linear", None),
     ("Razorpay", "Fintech", None, None, "https://razorpay.com/jobs/"),
     ("Flipkart", "E-Commerce", None, None, "https://www.flipkartcareers.com/"),
@@ -30,6 +38,38 @@ DEFAULT_SEED_COMPANIES = [
     ("Swiggy", "Consumer Tech", None, None, "https://careers.swiggy.com/"),
     ("Zomato", "Consumer Tech", None, None, "https://www.zomato.com/careers"),
 ]
+
+
+def ensure_default_watchlist_seeded(db: Session, only_if_empty: bool = False) -> None:
+    """Populate initial product-based & startup companies into watchlist."""
+    if only_if_empty and db.query(CompanyWatchlist).count() > 0:
+        return
+    for name, industry, ats_prov, ats_tok, career_url in DEFAULT_SEED_COMPANIES:
+        slug = slugify_company(name)
+        co = db.query(Company).filter(Company.slug == slug).first()
+        if co is None:
+            co = Company(
+                name=name,
+                slug=slug,
+                industry=industry,
+                ats_provider=ats_prov,
+                ats_board_token=ats_tok,
+                career_page_url=career_url,
+                is_discovered_outside_watchlist=False,
+            )
+            db.add(co)
+            db.flush()
+        else:
+            co.is_discovered_outside_watchlist = False
+            if ats_prov and not co.ats_provider:
+                co.ats_provider = ats_prov
+                co.ats_board_token = ats_tok
+            if career_url and not co.career_page_url:
+                co.career_page_url = career_url
+
+        if not db.query(CompanyWatchlist).filter(CompanyWatchlist.company_id == co.id).first():
+            db.add(CompanyWatchlist(company_id=co.id, industry_group=industry, priority=3, is_active=True))
+    db.commit()
 
 
 def _serialize_watchlist(db: Session, entry: CompanyWatchlist) -> WatchlistItemOut:
@@ -84,32 +124,7 @@ def list_watchlist(
 @router.post("/seed", response_model=List[WatchlistItemOut])
 def seed_default_watchlist(db: Session = Depends(get_db)):
     """Populate initial product-based & startup companies into watchlist."""
-    for name, industry, ats_prov, ats_tok, career_url in DEFAULT_SEED_COMPANIES:
-        slug = slugify_company(name)
-        co = db.query(Company).filter(Company.slug == slug).first()
-        if co is None:
-            co = Company(
-                name=name,
-                slug=slug,
-                industry=industry,
-                ats_provider=ats_prov,
-                ats_board_token=ats_tok,
-                career_page_url=career_url,
-                is_discovered_outside_watchlist=False,
-            )
-            db.add(co)
-            db.flush()
-        else:
-            co.is_discovered_outside_watchlist = False
-            if ats_prov and not co.ats_provider:
-                co.ats_provider = ats_prov
-                co.ats_board_token = ats_tok
-            if career_url and not co.career_page_url:
-                co.career_page_url = career_url
-
-        if not db.query(CompanyWatchlist).filter(CompanyWatchlist.company_id == co.id).first():
-            db.add(CompanyWatchlist(company_id=co.id, industry_group=industry, priority=3, is_active=True))
-    db.commit()
+    ensure_default_watchlist_seeded(db, only_if_empty=False)
     return list_watchlist(search=None, industry=None, db=db)
 
 

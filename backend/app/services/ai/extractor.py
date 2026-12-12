@@ -49,17 +49,32 @@ TECH_ROLE_KEYWORDS = (
     "ai/ml", "ai / ml", "machine learning", "data science", "data engineer",
     "devops", "cloud", "platform engineer", "site reliability", "sre",
     "android", "ios", "mobile developer", "qa engineer", "sdet",
-    "graduate engineer trainee", "get", "associate engineer", "associate sde",
+    "graduate engineer trainee", "associate engineer", "associate sde",
     "tech intern", "engineering intern", "web developer", "ml intern",
+    "applied science", "security engineer", "analytics engineer", "data analyst",
 )
+
+_TECH_WORD_PATTERNS = [re.compile(r"\b" + re.escape(k) + r"s?\b", re.IGNORECASE) for k in TECH_ROLE_KEYWORDS]
+
+
+def has_tech_keyword(text: str) -> bool:
+    """Match technical role keywords using word boundaries to avoid false substrings (e.g. 'get')."""
+    if not text:
+        return False
+    return any(pat.search(text) for pat in _TECH_WORD_PATTERNS)
+
 
 NON_TECH_ROLE_KEYWORDS = (
     "sales", "marketing", "business development", "bdm", "bde",
     "human resources", "hr intern", "hr executive", "talent acquisition",
-    "recruiter", "account executive", "finance", "accounting", "chartered accountant",
-    "legal", "counsel", "customer support", "customer success", "content writer",
-    "copywriter", "social media", "graphic design", "video editor", "operations executive",
+    "recruiter", "recruiting", "account executive", "account associate",
+    "finance", "accounting", "chartered accountant", "internal audit",
+    "legal", "counsel", "customer support", "customer success", "customer experience",
+    "content writer", "content reviewer", "copywriter", "social media",
+    "graphic design", "video editor", "operations executive", "operations associate",
     "inside sales", "field sales", "telecaller", "supply chain",
+    "product communication", "user adoption", "people team", "kyc",
+    "product manager", "steuerberater", "handelsvertreter",
 )
 
 SENIOR_TITLE_KEYWORDS = (
@@ -197,13 +212,11 @@ def detect_job_title_from_text(text: str, title_hint: Optional[str] = None) -> O
 
 def _is_non_technical(title: Optional[str], text: str) -> bool:
     title_low = (title or "").lower()
-    text_low = text.lower()
-    # If title explicitly contains a tech keyword, don't falsely mark non-tech unless it's clearly HR/Sales
-    has_tech_in_title = any(k in title_low for k in TECH_ROLE_KEYWORDS)
-    if any(k in title_low for k in NON_TECH_ROLE_KEYWORDS) and not has_tech_in_title:
+    # Check title first; explicit non-tech titles like "Marketing Intern" or "Product Communication Intern" are excluded
+    if any(k in title_low for k in NON_TECH_ROLE_KEYWORDS):
         return True
-    if not has_tech_in_title and not any(k in text_low for k in TECH_ROLE_KEYWORDS):
-        if any(k in text_low for k in NON_TECH_ROLE_KEYWORDS):
+    if not has_tech_keyword(title_low):
+        if any(k in text.lower() for k in NON_TECH_ROLE_KEYWORDS):
             return True
     return False
 
@@ -244,12 +257,19 @@ async def extract_opportunity(
     safe_text = sanitize_untrusted_text(raw_text, max_length=12000)
     combined_for_rules = f"{title_hint or ''}\n{subject_hint or ''}\n{safe_text}"
 
-    client = ollama_client or OllamaClient()
-    llm_json = await client.extract_job_json(
-        raw_text=safe_text,
-        title_hint=title_hint or "",
-        company_hint=company_hint or "",
+    # Skip slow LLM calls on structured ATS listings whose title is already clearly senior or non-technical
+    title_low = (title_hint or "").lower()
+    obviously_excluded_ats = source_is_structured_ats and (
+        any(k in title_low for k in SENIOR_TITLE_KEYWORDS) or _is_non_technical(title_hint, safe_text[:400])
     )
+    client = ollama_client or OllamaClient()
+    llm_json = None
+    if not obviously_excluded_ats:
+        llm_json = await client.extract_job_json(
+            raw_text=safe_text,
+            title_hint=title_hint or "",
+            company_hint=company_hint or "",
+        )
     llm_model = client.model if llm_json else None
 
     # URL extraction
@@ -305,9 +325,7 @@ async def extract_opportunity(
             is_fresher_explicit = True
 
     is_non_tech = _is_non_technical(job_title, combined_for_rules)
-    if llm_json and llm_json.get("is_non_technical") is True and not any(
-        k in (job_title or "").lower() for k in TECH_ROLE_KEYWORDS
-    ):
+    if llm_json and llm_json.get("is_non_technical") is True and not has_tech_keyword(job_title or ""):
         is_non_tech = True
 
     # Category classification
@@ -315,7 +333,7 @@ async def extract_opportunity(
         category = OpportunityCategory.EXCLUDED
     elif _is_internship(job_title, combined_for_rules):
         category = OpportunityCategory.INTERNSHIP
-    elif any(k in f"{job_title or ''} {combined_for_rules}".lower() for k in TECH_ROLE_KEYWORDS):
+    elif has_tech_keyword(f"{job_title or ''} {combined_for_rules}"):
         category = OpportunityCategory.FRESHER_FULLTIME
     else:
         category = OpportunityCategory.UNKNOWN

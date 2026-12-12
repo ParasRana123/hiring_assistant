@@ -127,12 +127,23 @@ def _strip_html(html: str) -> str:
 
 
 async def fetch_remotive_global_jobs(limit: int = 40) -> List[RawCandidate]:
-    """Fetch public software engineering listings across global companies via Remotive API."""
-    url = "https://remotive.com/api/remote-jobs?category=software-dev"
+    """Fetch public software engineering & intern/junior listings across global companies via Remotive API."""
+    endpoints = [
+        "https://remotive.com/api/remote-jobs?category=software-dev",
+        "https://remotive.com/api/remote-jobs?search=intern",
+        "https://remotive.com/api/remote-jobs?search=junior",
+    ]
+    jobs: list[dict] = []
+    seen_ids: set[str] = set()
     async with httpx.AsyncClient(timeout=15.0) as client:
-        resp = await client.get(url, headers=BOT_HEADERS)
-        resp.raise_for_status()
-        jobs = (resp.json() or {}).get("jobs") or []
+        for url in endpoints:
+            resp = await client.get(url, headers=BOT_HEADERS)
+            resp.raise_for_status()
+            for j in (resp.json() or {}).get("jobs") or []:
+                jid = str(j.get("id"))
+                if jid not in seen_ids:
+                    seen_ids.add(jid)
+                    jobs.append(j)
 
     out: List[RawCandidate] = []
     for j in jobs[:limit]:

@@ -62,6 +62,12 @@ async def test_sync_global_discovery_discovers_new_companies_and_ats_boards(db_s
             },
         )
     )
+    respx.get("https://remotive.com/api/remote-jobs?search=intern").mock(
+        return_value=httpx.Response(200, json={"jobs": []})
+    )
+    respx.get("https://remotive.com/api/remote-jobs?search=junior").mock(
+        return_value=httpx.Response(200, json={"jobs": []})
+    )
     respx.get("https://www.arbeitnow.com/api/job-board-api").mock(
         return_value=httpx.Response(
             200,

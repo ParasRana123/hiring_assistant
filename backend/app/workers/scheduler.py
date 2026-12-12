@@ -1,5 +1,6 @@
 """APScheduler configuration for Hiring Radar background polling."""
 
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Optional
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -32,10 +33,12 @@ def start_scheduler() -> Optional[AsyncIOScheduler]:
         return _scheduler
 
     scheduler = AsyncIOScheduler(timezone="UTC")
+    first_run = datetime.now(timezone.utc) + timedelta(seconds=3)
     scheduler.add_job(
         run_gmail_monitoring_cycle,
         "interval",
         seconds=settings.gmail_poll_interval_seconds,
+        next_run_time=first_run,
         id="gmail_linkedin_poll",
         replace_existing=True,
         max_instances=1,
@@ -45,6 +48,7 @@ def start_scheduler() -> Optional[AsyncIOScheduler]:
         run_ats_monitoring_cycle,
         "interval",
         seconds=settings.ats_poll_interval_seconds,
+        next_run_time=first_run,
         id="ats_poll",
         replace_existing=True,
         max_instances=1,
@@ -90,6 +94,7 @@ def start_scheduler() -> Optional[AsyncIOScheduler]:
         run_global_discovery_cycle,
         "interval",
         seconds=settings.rss_poll_interval_seconds,
+        next_run_time=first_run + timedelta(seconds=5),
         id="global_discovery_poll",
         replace_existing=True,
         max_instances=1,
