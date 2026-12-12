@@ -9,6 +9,7 @@ from app.models.entities import Company, CompanyWatchlist, JobOpportunity
 from app.models.enums import EligibilityDecision
 from app.schemas import WatchlistCreateRequest, WatchlistItemOut, WatchlistUpdateRequest
 from app.services.dedup import slugify_company
+from app.services.monitors.global_discovery import probe_company_ats_board
 
 router = APIRouter(prefix="/api/v1/watchlist", tags=["watchlist"])
 
@@ -195,3 +196,24 @@ def remove_from_watchlist(watchlist_id: int, db: Session = Depends(get_db)):
     db.delete(entry)
     db.commit()
     return {"deleted": True}
+
+
+@router.post("/{watchlist_id}/probe-ats", response_model=WatchlistItemOut)
+async def auto_probe_company_ats(watchlist_id: int, db: Session = Depends(get_db)):
+    """Auto-detect Greenhouse/Lever/Ashby ATS board for a company by probing public endpoints."""
+    entry = (
+        db.query(CompanyWatchlist)
+        .options(joinedload(CompanyWatchlist.company))
+        .filter(CompanyWatchlist.id == watchlist_id)
+        .first()
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Watchlist entry not found.")
+
+    provider, token = await probe_company_ats_board(entry.company.name)
+    if provider and token:
+        entry.company.ats_provider = provider
+        entry.company.ats_board_token = token
+        db.commit()
+        db.refresh(entry)
+    return _serialize_watchlist(db, entry)

@@ -37,7 +37,7 @@ export const DashboardPage: React.FC = () => {
     loadAll().catch(() => undefined);
   }, [filters]);
 
-  const handleRun = async (src: "ats" | "careers" | "gmail" | "verify") => {
+  const handleRun = async (src: "ats" | "careers" | "gmail" | "verify" | "global") => {
     setRunningSource(src);
     try {
       await api.runMonitor(src);
@@ -101,7 +101,7 @@ export const DashboardPage: React.FC = () => {
             <h2 className="text-base font-semibold text-white">Monitoring System Status</h2>
           </div>
           <div className="flex flex-wrap gap-2">
-            {(["gmail", "ats", "careers", "verify"] as const).map((src) => (
+            {(["gmail", "ats", "careers", "global", "verify"] as const).map((src) => (
               <button
                 key={src}
                 type="button"

@@ -218,6 +218,6 @@ export const api = {
   testTelegram: () => apiFetch<{ ok: boolean }>("/api/v1/settings/test-telegram", { method: "POST" }),
 
   getMonitoringStatus: () => apiFetch<SourceStatus[]>("/api/v1/monitoring/status"),
-  runMonitor: (source: "ats" | "careers" | "gmail" | "verify") =>
+  runMonitor: (source: "ats" | "careers" | "gmail" | "verify" | "global") =>
     apiFetch<Record<string, number>>(`/api/v1/monitoring/run/${source}`, { method: "POST" }),
 };

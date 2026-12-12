@@ -10,6 +10,7 @@ from app.schemas import SourceStatusOut
 from app.workers.tasks import (
     run_ats_monitoring_cycle,
     run_career_pages_cycle,
+    run_global_discovery_cycle,
     run_gmail_monitoring_cycle,
     run_verification_cycle,
 )
@@ -53,4 +54,9 @@ async def run_monitoring_now(source: str, db: Session = Depends(get_db)):
     if src == "verify":
         checked = await run_verification_cycle(db)
         return {"verified_count": checked}
-    raise HTTPException(status_code=400, detail=f"Unknown monitoring source '{source}'. Use ats|careers|gmail|verify.")
+    if src == "global":
+        return await run_global_discovery_cycle(db)
+    raise HTTPException(
+        status_code=400,
+        detail=f"Unknown monitoring source '{source}'. Use ats|careers|gmail|verify|global.",
+    )

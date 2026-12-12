@@ -23,6 +23,7 @@ from app.services.linkedin.extractor import extract_and_classify_urls
 from app.services.linkedin.ingestion import sync_gmail_linkedin_notifications
 from app.services.monitors.ats_clients import sync_ats_company
 from app.services.monitors.career_pages import sync_public_career_page, sync_rss_job_feed
+from app.services.monitors.global_discovery import sync_global_discovery
 from app.services.notifications.dispatcher import _resolve_telegram_config
 from app.services.verifier import verify_and_update_opportunity
 
@@ -351,6 +352,39 @@ async def run_telegram_inbound_cycle(db: Optional[Session] = None) -> int:
     except Exception as exc:
         logger.debug("Telegram inbound poll skipped: %s", exc)
         return 0
+    finally:
+        if owns_session:
+            session.close()
+
+
+async def run_global_discovery_cycle(db: Optional[Session] = None, notify: bool = True) -> dict[str, int]:
+    """Poll global public job sources outside the manual watchlist and auto-discover ATS boards."""
+    owns_session = db is None
+    session = db or SessionLocal()
+    start = time.monotonic()
+    try:
+        res = await sync_global_discovery(session, notify=notify)
+        _record_source_status(
+            session,
+            source_name="global:public_discovery",
+            source_type=SourceType.OTHER.value,
+            poll_interval_seconds=600,
+            success=res["source_errors"] < 3,
+            latency_ms=int((time.monotonic() - start) * 1000),
+            found_new_opportunity=res["new_opportunities"] > 0,
+        )
+        return res
+    except Exception as exc:
+        _record_source_status(
+            session,
+            source_name="global:public_discovery",
+            source_type=SourceType.OTHER.value,
+            poll_interval_seconds=600,
+            success=False,
+            latency_ms=int((time.monotonic() - start) * 1000),
+            error_msg=str(exc),
+        )
+        return {"scanned": 0, "new_opportunities": 0, "discovered_ats_boards": 0, "source_errors": 1}
     finally:
         if owns_session:
             session.close()
