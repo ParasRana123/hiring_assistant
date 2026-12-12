@@ -29,6 +29,8 @@ HIRING_INTENT_PATTERNS = [
     r"\blooking for\s+(?:software|sde|intern|developers?|engineers?|freshers?|graduates?|talented|entry[- ]?level)\b",
     r"\bapplications?\s+(?:are\s+)?(?:now\s+)?open\b",
     r"\bapply\s+(?:now|here|using|via|at)\b",
+    r"\bcan\s+apply\b",
+    r"\bjob\s+alert\b",
     r"\bdm\s+me(?:\s+your\s+resume)?\b",
     r"\b(?:engineering|tech)\s+team\s+is\s+(?:expanding|growing)\b",
     r"\bnew grad(?:uate)?\s+opportunit",

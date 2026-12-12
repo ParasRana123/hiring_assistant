@@ -9,6 +9,8 @@ from app.workers.tasks import (
     run_ats_monitoring_cycle,
     run_career_pages_cycle,
     run_gmail_monitoring_cycle,
+    run_rss_monitoring_cycle,
+    run_telegram_inbound_cycle,
     run_verification_cycle,
 )
 
@@ -65,9 +67,27 @@ def start_scheduler() -> Optional[AsyncIOScheduler]:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        run_rss_monitoring_cycle,
+        "interval",
+        seconds=settings.rss_poll_interval_seconds,
+        id="rss_poll",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_telegram_inbound_cycle,
+        "interval",
+        seconds=30,
+        id="telegram_inbound_poll",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
     scheduler.start()
     _scheduler = scheduler
-    logger.info("APScheduler started with 4 background monitoring jobs.")
+    logger.info("APScheduler started with 6 background monitoring jobs.")
     return scheduler
 
 

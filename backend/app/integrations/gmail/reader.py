@@ -118,8 +118,11 @@ class GmailClient:
         return profile.get("emailAddress")
 
     def fetch_linkedin_messages(self, max_results: int = 25, query: Optional[str] = None) -> List[RawGmailMessage]:
-        """Fetch recent LinkedIn notification and hiring emails from Gmail."""
-        search_q = query or "(from:linkedin.com OR subject:(LinkedIn OR hiring OR intern OR graduate)) newer_than:7d"
+        """Fetch recent LinkedIn notification, job alert, and Google Alert emails from Gmail."""
+        search_q = (
+            query
+            or "(from:linkedin.com OR from:googlealerts-noreply@google.com OR subject:(LinkedIn OR hiring OR intern OR graduate)) newer_than:7d"
+        )
         listing = self.service.users().messages().list(userId="me", q=search_q, maxResults=max_results).execute()
         messages = listing.get("messages") or []
         results: List[RawGmailMessage] = []

@@ -5,9 +5,11 @@ import time
 from typing import Optional
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.base import utcnow
 from app.db.session import SessionLocal
 from app.integrations.gmail.reader import get_gmail_client
+from app.integrations.telegram import TelegramBotClient
 from app.models.entities import (
     Company,
     CompanyWatchlist,
@@ -16,10 +18,15 @@ from app.models.entities import (
     SourceMonitoringStatus,
 )
 from app.models.enums import EligibilityDecision, SourceType, VerificationStatus
+from app.services.ingestion_pipeline import RawCandidate, ingest_candidate
+from app.services.linkedin.extractor import extract_and_classify_urls
 from app.services.linkedin.ingestion import sync_gmail_linkedin_notifications
 from app.services.monitors.ats_clients import sync_ats_company
-from app.services.monitors.career_pages import sync_public_career_page
+from app.services.monitors.career_pages import sync_public_career_page, sync_rss_job_feed
+from app.services.notifications.dispatcher import _resolve_telegram_config
 from app.services.verifier import verify_and_update_opportunity
+
+_LAST_TELEGRAM_UPDATE_OFFSET: Optional[int] = None
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +253,104 @@ async def run_verification_cycle(db: Optional[Session] = None, limit: int = 20) 
             await verify_and_update_opportunity(session, opp)
             checked += 1
         return checked
+    finally:
+        if owns_session:
+            session.close()
+
+
+async def run_rss_monitoring_cycle(db: Optional[Session] = None, notify: bool = True) -> dict[str, int]:
+    """Poll configured Google Alerts / startup RSS feeds."""
+    settings = get_settings()
+    feeds = settings.rss_feed_url_list
+    if not feeds:
+        return {"feeds": 0, "ingested": 0}
+    owns_session = db is None
+    session = db or SessionLocal()
+    total_ingested = 0
+    try:
+        for feed_url in feeds:
+            start = time.monotonic()
+            try:
+                res = await sync_rss_job_feed(session, feed_url, notify=notify)
+                total_ingested += res["ingested"]
+                _record_source_status(
+                    session,
+                    source_name=f"rss:{feed_url[:80]}",
+                    source_type=SourceType.RSS_FEED.value,
+                    poll_interval_seconds=settings.rss_poll_interval_seconds,
+                    success=True,
+                    latency_ms=int((time.monotonic() - start) * 1000),
+                    found_new_opportunity=res["ingested"] > 0,
+                )
+            except Exception as exc:
+                _record_source_status(
+                    session,
+                    source_name=f"rss:{feed_url[:80]}",
+                    source_type=SourceType.RSS_FEED.value,
+                    poll_interval_seconds=settings.rss_poll_interval_seconds,
+                    success=False,
+                    latency_ms=int((time.monotonic() - start) * 1000),
+                    error_msg=str(exc),
+                )
+        return {"feeds": len(feeds), "ingested": total_ingested}
+    finally:
+        if owns_session:
+            session.close()
+
+
+async def run_telegram_inbound_cycle(db: Optional[Session] = None) -> int:
+    """
+    Poll inbound messages sent to the Hiring Radar Telegram bot (e.g. shared from LinkedIn app),
+    classify them, and reply with the eligibility decision.
+    """
+    global _LAST_TELEGRAM_UPDATE_OFFSET
+    settings = get_settings()
+    if not settings.telegram_poll_inbound:
+        return 0
+
+    owns_session = db is None
+    session = db or SessionLocal()
+    try:
+        enabled, token, chat_id = _resolve_telegram_config(session)
+        if not enabled:
+            return 0
+        client = TelegramBotClient(token, chat_id)
+        updates = await client.get_updates(offset=_LAST_TELEGRAM_UPDATE_OFFSET)
+        processed = 0
+        for upd in updates:
+            upd_id = upd.get("update_id")
+            if isinstance(upd_id, int):
+                _LAST_TELEGRAM_UPDATE_OFFSET = upd_id + 1
+            msg = upd.get("message") or {}
+            msg_chat_id = str((msg.get("chat") or {}).get("id") or "")
+            text = (msg.get("text") or msg.get("caption") or "").strip()
+            if not text or (chat_id and msg_chat_id != str(chat_id)):
+                continue
+            if text.startswith("/"):
+                continue
+
+            urls = extract_and_classify_urls(text)
+            opp, _ = await ingest_candidate(
+                session,
+                RawCandidate(
+                    raw_text=text,
+                    source_type=SourceType.LINKEDIN_MANUAL.value,
+                    post_url=urls.linkedin_post_urls[0] if urls.linkedin_post_urls else None,
+                    application_url=urls.application_urls[0] if urls.application_urls else None,
+                    ingestion_channel="telegram_forward",
+                ),
+                notify=False,
+            )
+            await client.send_message(
+                f"Checked LinkedIn post -> {opp.eligibility_decision} ({opp.category})\n"
+                f"Company: {opp.company_name} | Role: {opp.title}\n"
+                f"Reason: {opp.eligibility_reason}"
+            )
+            processed += 1
+        return processed
+    except Exception as exc:
+        logger.debug("Telegram inbound poll skipped: %s", exc)
+        return 0
     finally:
         if owns_session:
             session.close()

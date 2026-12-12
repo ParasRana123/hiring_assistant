@@ -54,9 +54,10 @@ def classify_linkedin_email(sender: str, subject: str, body_text: str) -> EmailC
     combined = f"{subject_low}\n{body_low}"
 
     from_linkedin = any(domain in sender_low for domain in LINKEDIN_SENDER_DOMAINS) or "linkedin" in subject_low
+    is_google_alert_linkedin = "googlealerts-noreply@google.com" in sender_low and "linkedin.com/" in body_low
     has_linkedin_url = "linkedin.com/" in body_low
 
-    if not (from_linkedin or has_linkedin_url):
+    if not (from_linkedin or is_google_alert_linkedin or has_linkedin_url):
         return EmailClassificationResult(
             is_linkedin_hiring_related=False,
             email_category="non_hiring",

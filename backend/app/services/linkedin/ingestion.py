@@ -1,6 +1,7 @@
 """LinkedIn ingestion orchestration for Gmail notifications, manual URLs, and data imports."""
 
 import logging
+import re
 from typing import List, Optional, Sequence
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,23 @@ from app.services.linkedin.extractor import extract_and_classify_urls
 logger = logging.getLogger(__name__)
 
 
+def split_linkedin_email_items(subject: str, plain_text: str) -> List[str]:
+    """
+    Split multi-job LinkedIn Job Alert or Digest emails into individual text chunks
+    so an ineligible role in the same email does not contaminate an eligible internship/fresher role.
+    """
+    sections = [s.strip() for s in re.split(r"\n\s*[-=]{3,}\s*\n|\n{3,}", plain_text or "") if s.strip()]
+    hiring_sections = [
+        sec
+        for sec in sections
+        if "linkedin.com/" in sec.lower()
+        or re.search(r"\b(?:intern|engineer|developer|hiring|apply|sde|graduate)\b", sec, re.IGNORECASE)
+    ]
+    if len(hiring_sections) > 1:
+        return [f"{subject}\n\n{sec}" for sec in hiring_sections[:15]]
+    return [f"{subject}\n\n{plain_text}"]
+
+
 async def process_gmail_message(
     db: Session,
     msg: RawGmailMessage,
@@ -24,7 +42,7 @@ async def process_gmail_message(
     notify: bool = True,
     retry_delays: Sequence[float] = (1.0, 2.0, 4.0),
 ) -> Optional[JobOpportunity]:
-    """Classify and ingest a single Gmail message if not already processed."""
+    """Classify and ingest a single Gmail message (including multi-item digests) if not already processed."""
     existing_email = (
         db.query(EmailNotification).filter(EmailNotification.gmail_message_id == msg.message_id).first()
     )
@@ -50,25 +68,37 @@ async def process_gmail_message(
     if not classification.is_linkedin_hiring_related:
         return None
 
-    candidate = RawCandidate(
-        raw_text=f"{msg.subject}\n\n{msg.plain_text}",
-        source_type=SourceType.LINKEDIN_GMAIL.value,
-        subject_hint=msg.subject,
-        post_url=urls.linkedin_post_urls[0] if urls.linkedin_post_urls else None,
-        application_url=urls.application_urls[0] if urls.application_urls else None,
-        extra_links=msg.links,
-        published_at=msg.received_at,
-        email_message_id=msg.message_id,
-        ingestion_channel=classification.email_category,
-    )
-    opp, _ = await ingest_candidate(
-        db,
-        candidate,
-        ollama_client=ollama_client,
-        notify=notify,
-        retry_delays=retry_delays,
-    )
-    return opp
+    chunks = split_linkedin_email_items(msg.subject, msg.plain_text)
+    first_opp: Optional[JobOpportunity] = None
+    for idx, chunk in enumerate(chunks):
+        chunk_urls = extract_and_classify_urls(chunk, extra_links=msg.links if len(chunks) == 1 else None)
+        post_url = chunk_urls.linkedin_post_urls[0] if chunk_urls.linkedin_post_urls else (
+            urls.linkedin_post_urls[0] if len(chunks) == 1 and urls.linkedin_post_urls else None
+        )
+        app_url = chunk_urls.application_urls[0] if chunk_urls.application_urls else (
+            urls.application_urls[0] if len(chunks) == 1 and urls.application_urls else None
+        )
+        candidate = RawCandidate(
+            raw_text=chunk,
+            source_type=SourceType.LINKEDIN_GMAIL.value,
+            subject_hint=msg.subject,
+            post_url=post_url,
+            application_url=app_url,
+            extra_links=msg.links if len(chunks) == 1 else [],
+            published_at=msg.received_at,
+            email_message_id=f"{msg.message_id}#{idx}" if len(chunks) > 1 else msg.message_id,
+            ingestion_channel=classification.email_category,
+        )
+        opp, _ = await ingest_candidate(
+            db,
+            candidate,
+            ollama_client=ollama_client,
+            notify=notify,
+            retry_delays=retry_delays,
+        )
+        if first_opp is None:
+            first_opp = opp
+    return first_opp
 
 
 async def sync_gmail_linkedin_notifications(

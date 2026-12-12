@@ -41,3 +41,19 @@ class TelegramBotClient:
             if not data.get("ok"):
                 raise TelegramDeliveryError(f"Telegram API error: {data}")
             return data
+
+    async def get_updates(self, offset: Optional[int] = None, timeout_seconds: int = 0) -> list[dict[str, Any]]:
+        """Poll Telegram Bot API getUpdates for user-forwarded LinkedIn posts/links."""
+        if not self.bot_token:
+            return []
+        params: dict[str, Any] = {"timeout": timeout_seconds, "limit": 20}
+        if offset is not None:
+            params["offset"] = offset
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            resp = await client.get(f"{self.api_base}/getUpdates", params=params)
+            if resp.status_code >= 400:
+                raise TelegramDeliveryError(f"Telegram getUpdates HTTP {resp.status_code}")
+            data = resp.json()
+            if not data.get("ok"):
+                return []
+            return list(data.get("result") or [])

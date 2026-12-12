@@ -160,3 +160,75 @@ def test_manual_and_import_linkedin_endpoints(client):
     assert len(posts) == 1
     assert posts[0]["recruiter_name"] == "Rohan Verma"
     assert posts[0]["post_url"] == "https://www.linkedin.com/posts/founder_hiring-fresher-sde-activity-555"
+
+
+@pytest.mark.asyncio
+async def test_multi_item_linkedin_digest_and_google_alert_splitting(db_session):
+    digest_msg = RawGmailMessage(
+        message_id="gmail-digest-001",
+        sender="jobalerts-noreply@linkedin.com",
+        subject="Your LinkedIn Job Alert",
+        received_at=datetime.now(timezone.utc),
+        plain_text=(
+            "Senior Backend Engineer at Uber - Requires 5+ years of experience. "
+            "https://www.linkedin.com/jobs/view/999001\n"
+            "---\n"
+            "Software Engineer Intern at Razorpay - Bengaluru. 2027 graduates can apply! "
+            "https://www.linkedin.com/jobs/view/999002"
+        ),
+        html_body="",
+    )
+    await process_gmail_message(db_session, digest_msg, notify=False)
+    opps = db_session.query(JobOpportunity).order_by(JobOpportunity.id.asc()).all()
+    assert len(opps) == 2
+    decisions = {o.eligibility_decision for o in opps}
+    assert EligibilityDecision.REJECT.value in decisions
+    assert EligibilityDecision.ACCEPT.value in decisions
+
+    ga_res = classify_linkedin_email(
+        sender="googlealerts-noreply@google.com",
+        subject="Google Alert - site:linkedin.com/posts hiring sde intern",
+        body_text="We are hiring SDE Interns! https://www.linkedin.com/posts/founder_sde-intern-activity-404",
+    )
+    assert ga_res.is_linkedin_hiring_related is True
+
+
+@pytest.mark.asyncio
+async def test_telegram_inbound_linkedin_forward_worker(db_session, monkeypatch):
+    import httpx
+    import respx
+    from app.core.security import encrypt_secret
+    from app.integrations.gmail.oauth import get_or_create_default_user
+    from app.workers.tasks import run_telegram_inbound_cycle
+
+    user = get_or_create_default_user(db_session)
+    user.telegram_bot_token_enc = encrypt_secret("888:INBOUND_TOKEN")
+    user.telegram_chat_id = "424242"
+    user.telegram_enabled = True
+    db_session.commit()
+
+    with respx.mock:
+        respx.get("https://api.telegram.org/bot888:INBOUND_TOKEN/getUpdates").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 1001,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "text": "Hiring Software Engineer Intern at Swiggy Bengaluru https://www.linkedin.com/posts/swiggy_intern-activity-123",
+                            },
+                        }
+                    ],
+                },
+            )
+        )
+        send_route = respx.post("https://api.telegram.org/bot888:INBOUND_TOKEN/sendMessage").mock(
+            return_value=httpx.Response(200, json={"ok": True, "result": {"message_id": 9}})
+        )
+        processed = await run_telegram_inbound_cycle(db_session)
+        assert processed == 1
+        assert send_route.call_count == 1
+        assert db_session.query(JobOpportunity).filter(JobOpportunity.eligibility_decision == "ACCEPT").count() == 1

@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     telegram_enabled: bool = False
+    telegram_poll_inbound: bool = True
+
+    # Official LinkedIn API (optional; requires LinkedIn Partner API approval)
+    linkedin_official_access_token: str = ""
+
+    # Public RSS / Google Alerts feeds (comma-separated URLs)
+    rss_feed_urls: str = ""
 
     # Gmail OAuth 2.0
     gmail_client_secrets_file: str = "secrets/credentials.json"
@@ -84,6 +91,10 @@ class Settings(BaseSettings):
     @property
     def preferred_technologies_list(self) -> List[str]:
         return [tech.strip() for tech in self.preferred_technologies.split(",") if tech.strip()]
+
+    @property
+    def rss_feed_url_list(self) -> List[str]:
+        return [u.strip() for u in self.rss_feed_urls.split(",") if u.strip()]
 
 
 @lru_cache
