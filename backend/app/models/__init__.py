@@ -1,0 +1,43 @@
+"""Export ORM models for Alembic and metadata initialization."""
+
+from app.models.entities import (
+    ApplicationUrl,
+    AtsJobSnapshot,
+    Company,
+    CompanyWatchlist,
+    EligibilityClassification,
+    EmailNotification,
+    ExperienceRequirement,
+    GraduationBatchEligibility,
+    JobOpportunity,
+    JobSource,
+    LinkedInPost,
+    MonitoringJob,
+    NotificationHistory,
+    OAuthToken,
+    Recruiter,
+    SavedOpportunity,
+    SourceMonitoringStatus,
+    User,
+)
+
+__all__ = [
+    "ApplicationUrl",
+    "AtsJobSnapshot",
+    "Company",
+    "CompanyWatchlist",
+    "EligibilityClassification",
+    "EmailNotification",
+    "ExperienceRequirement",
+    "GraduationBatchEligibility",
+    "JobOpportunity",
+    "JobSource",
+    "LinkedInPost",
+    "MonitoringJob",
+    "NotificationHistory",
+    "OAuthToken",
+    "Recruiter",
+    "SavedOpportunity",
+    "SourceMonitoringStatus",
+    "User",
+]
