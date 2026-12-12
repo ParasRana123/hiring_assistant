@@ -42,6 +42,8 @@ def _record_source_status(
             source_name=source_name,
             source_type=source_type,
             poll_interval_seconds=poll_interval_seconds,
+            consecutive_failures=0,
+            total_failures=0,
         )
         db.add(row)
 
@@ -53,8 +55,8 @@ def _record_source_status(
         if found_new_opportunity:
             row.last_detected_opportunity_at = now
     else:
-        row.consecutive_failures += 1
-        row.total_failures += 1
+        row.consecutive_failures = (row.consecutive_failures or 0) + 1
+        row.total_failures = (row.total_failures or 0) + 1
         row.last_error = (error_msg or "Unknown error")[:1000]
     db.commit()
     db.refresh(row)
