@@ -81,6 +81,8 @@ SENIOR_TITLE_KEYWORDS = (
     "senior", "sr.", "sr ", "staff ", "principal", "tech lead", "team lead",
     "engineering manager", "director", "vp ", "vice president", "architect",
     "sde-2", "sde 2", "sde ii", "sde-3", "sde 3", "sde iii", "lead engineer",
+    "engineer 2", "engineer-2", "engineer ii", "engineer 3", "engineer iii",
+    "developer 2", "developer-2", "developer ii", "software engineer ii",
     "manager,", "head of engineering",
 )
 

@@ -96,23 +96,24 @@ def find_existing_opportunity(
     if opp:
         return opp
 
-    # 5. Fuzzy title / content similarity within the same company
+    # 5. Fuzzy title similarity within the same company (fast short-string check)
     comp_slug = slugify_company(company_name)
     norm_title = normalize_title(title)
+    is_structured_ats = source_type in {"ATS_GREENHOUSE", "ATS_LEVER", "ATS_ASHBY"}
     if comp_slug != "unknown-company":
         candidates = (
             db.query(JobOpportunity)
             .filter(JobOpportunity.company_name.ilike(f"%{company_name.strip()}%"))
             .order_by(JobOpportunity.first_detected_at.desc())
-            .limit(30)
+            .limit(25)
             .all()
         )
         for cand in candidates:
             title_ratio = SequenceMatcher(None, norm_title, cand.normalized_title).ratio()
             if title_ratio >= 0.86:
                 return cand
-            if raw_text and cand.description:
-                desc_ratio = SequenceMatcher(None, raw_text[:800].lower(), cand.description[:800].lower()).ratio()
+            if not is_structured_ats and raw_text and cand.description and norm_title == "untitled role":
+                desc_ratio = SequenceMatcher(None, raw_text[:300].lower(), cand.description[:300].lower()).ratio()
                 if desc_ratio >= 0.88:
                     return cand
 

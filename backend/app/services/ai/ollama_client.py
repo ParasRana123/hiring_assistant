@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from typing import Any, Optional
 import httpx
 
@@ -40,7 +41,9 @@ Rules:
 
 
 class OllamaClient:
-    """Async client for local Ollama inference."""
+    """Async client for local Ollama inference with fast-fail circuit breaker when offline."""
+
+    _unreachable_until: dict[str, float] = {}
 
     def __init__(
         self,
@@ -58,6 +61,10 @@ class OllamaClient:
     async def extract_job_json(self, raw_text: str, title_hint: str = "", company_hint: str = "") -> Optional[dict[str, Any]]:
         """Send sanitized job text to Ollama and parse structured JSON response."""
         if not self.enabled:
+            return None
+
+        now = time.monotonic()
+        if now < OllamaClient._unreachable_until.get(self.base_url, 0.0):
             return None
 
         safe_text = sanitize_untrusted_text(raw_text, max_length=6000)
@@ -78,14 +85,20 @@ class OllamaClient:
             "options": {"temperature": 0.0},
         }
         try:
-            async with httpx.AsyncClient(timeout=float(self.timeout_seconds)) as client:
+            timeout = httpx.Timeout(float(self.timeout_seconds), connect=1.0)
+            async with httpx.AsyncClient(timeout=timeout) as client:
                 resp = await client.post(f"{self.base_url}/api/chat", json=payload)
                 resp.raise_for_status()
+                OllamaClient._unreachable_until.pop(self.base_url, None)
                 body = resp.json()
                 content = (body.get("message") or {}).get("content") or ""
                 if not content:
                     return None
                 return json.loads(content)
+        except httpx.ConnectError as exc:
+            OllamaClient._unreachable_until[self.base_url] = time.monotonic() + 60.0
+            logger.info("Ollama offline at %s (%s); pausing LLM calls for 60s and using deterministic extractor.", self.base_url, exc)
+            return None
         except Exception as exc:
             logger.info("Ollama unavailable or returned invalid JSON (%s); using deterministic extractor.", exc)
             return None

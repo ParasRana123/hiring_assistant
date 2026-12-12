@@ -14,11 +14,13 @@ os.environ["OLLAMA_ENABLED"] = "false"
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.services.ai.ollama_client import OllamaClient  # noqa: E402
 import app.models  # noqa: E402, F401
 
 
 @pytest.fixture()
 def db_session():
+    OllamaClient._unreachable_until.clear()
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},

@@ -181,6 +181,8 @@ async def sync_ats_company(
     new_or_updated = 0
 
     for item in jobs:
+        if item.external_id in seen_ids:
+            continue
         seen_ids.add(item.external_id)
         c_hash = compute_content_hash(f"{item.title}::{item.description_text}")
         snap = existing_snaps.get(item.external_id)
@@ -202,6 +204,7 @@ async def sync_ats_company(
                 last_seen_at=now,
             )
             db.add(snap)
+            existing_snaps[item.external_id] = snap
         else:
             snap.title = item.title[:512]
             snap.content_hash = c_hash

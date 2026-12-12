@@ -113,6 +113,7 @@ async def run_ats_monitoring_cycle(db: Optional[Session] = None, notify: bool = 
                     found_new_opportunity=res["new_or_updated"] > 0,
                 )
             except Exception as exc:
+                session.rollback()
                 c_latency = int((time.monotonic() - c_start) * 1000)
                 errors.append(f"{company.name}: {exc}")
                 _record_source_status(
@@ -135,6 +136,7 @@ async def run_ats_monitoring_cycle(db: Optional[Session] = None, notify: bool = 
         session.commit()
         return {"scanned": total_scanned, "new_or_updated": total_new, "errors": len(errors)}
     except Exception as exc:
+        session.rollback()
         job_log.status = "failed"
         job_log.error_message = str(exc)[:1000]
         job_log.finished_at = utcnow()
@@ -180,6 +182,7 @@ async def run_career_pages_cycle(db: Optional[Session] = None, notify: bool = Tr
                     found_new_opportunity=res["new_or_updated"] > 0,
                 )
             except Exception as exc:
+                session.rollback()
                 errors += 1
                 _record_source_status(
                     session,
@@ -217,6 +220,7 @@ async def run_gmail_monitoring_cycle(db: Optional[Session] = None, notify: bool 
         )
         return res
     except Exception as exc:
+        session.rollback()
         _record_source_status(
             session,
             source_name="gmail:linkedin_notifications",
@@ -284,6 +288,7 @@ async def run_rss_monitoring_cycle(db: Optional[Session] = None, notify: bool = 
                     found_new_opportunity=res["ingested"] > 0,
                 )
             except Exception as exc:
+                session.rollback()
                 _record_source_status(
                     session,
                     source_name=f"rss:{feed_url[:80]}",
@@ -375,6 +380,7 @@ async def run_global_discovery_cycle(db: Optional[Session] = None, notify: bool 
         )
         return res
     except Exception as exc:
+        session.rollback()
         _record_source_status(
             session,
             source_name="global:public_discovery",
