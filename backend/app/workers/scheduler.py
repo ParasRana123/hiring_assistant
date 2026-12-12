@@ -1,0 +1,80 @@
+"""APScheduler configuration for Hiring Radar background polling."""
+
+import logging
+from typing import Optional
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+from app.core.config import get_settings
+from app.workers.tasks import (
+    run_ats_monitoring_cycle,
+    run_career_pages_cycle,
+    run_gmail_monitoring_cycle,
+    run_verification_cycle,
+)
+
+logger = logging.getLogger(__name__)
+
+_scheduler: Optional[AsyncIOScheduler] = None
+
+
+def start_scheduler() -> Optional[AsyncIOScheduler]:
+    """Start APScheduler background jobs if enabled."""
+    global _scheduler
+    settings = get_settings()
+    if not settings.enable_scheduler:
+        logger.info("Background scheduler disabled via ENABLE_SCHEDULER=false.")
+        return None
+
+    if _scheduler is not None and _scheduler.running:
+        return _scheduler
+
+    scheduler = AsyncIOScheduler(timezone="UTC")
+    scheduler.add_job(
+        run_gmail_monitoring_cycle,
+        "interval",
+        seconds=settings.gmail_poll_interval_seconds,
+        id="gmail_linkedin_poll",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_ats_monitoring_cycle,
+        "interval",
+        seconds=settings.ats_poll_interval_seconds,
+        id="ats_poll",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_career_pages_cycle,
+        "interval",
+        seconds=settings.career_page_poll_interval_seconds,
+        id="career_page_poll",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_verification_cycle,
+        "interval",
+        seconds=settings.verification_interval_seconds,
+        id="application_verifier",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.start()
+    _scheduler = scheduler
+    logger.info("APScheduler started with 4 background monitoring jobs.")
+    return scheduler
+
+
+def stop_scheduler() -> None:
+    """Gracefully shut down APScheduler."""
+    global _scheduler
+    if _scheduler is not None and _scheduler.running:
+        _scheduler.shutdown(wait=False)
+        logger.info("APScheduler stopped.")
+    _scheduler = None
