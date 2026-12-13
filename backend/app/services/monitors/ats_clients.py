@@ -393,8 +393,6 @@ async def sync_ats_company(
             snap.closed_at = None
             snap.last_seen_at = now
 
-        db.commit()
-
         await ingest_candidate(
             db,
             RawCandidate(

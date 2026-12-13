@@ -71,8 +71,16 @@ def _record_source_status(
     return row
 
 
-async def run_ats_monitoring_cycle(db: Optional[Session] = None, notify: bool = True) -> dict[str, int]:
-    """Poll all active watchlist companies with configured ATS providers."""
+async def run_ats_monitoring_cycle(
+    db: Optional[Session] = None,
+    notify: bool = True,
+    batch_limit: int = 80,
+) -> dict[str, int]:
+    """
+    Poll active watchlist companies with configured ATS providers.
+    Polls all high-priority companies (priority <= 5) plus the stalest auto-discovered boards
+    up to batch_limit per cycle so 800+ boards rotate cleanly without locking the DB.
+    """
     owns_session = db is None
     session = db or SessionLocal()
     start = time.monotonic()
@@ -85,13 +93,30 @@ async def run_ats_monitoring_cycle(db: Optional[Session] = None, notify: bool = 
     errors: list[str] = []
 
     try:
-        watchlists = (
+        core_watchlists = (
             session.query(CompanyWatchlist)
             .join(Company)
-            .filter(CompanyWatchlist.is_active.is_(True))
-            .order_by(CompanyWatchlist.priority.asc())
+            .filter(
+                CompanyWatchlist.is_active.is_(True),
+                Company.ats_provider.is_not(None),
+                CompanyWatchlist.priority <= 5,
+            )
+            .order_by(CompanyWatchlist.last_checked_at.asc().nullsfirst())
             .all()
         )
+        discovered_watchlists = (
+            session.query(CompanyWatchlist)
+            .join(Company)
+            .filter(
+                CompanyWatchlist.is_active.is_(True),
+                Company.ats_provider.is_not(None),
+                CompanyWatchlist.priority > 5,
+            )
+            .order_by(CompanyWatchlist.last_checked_at.asc().nullsfirst())
+            .limit(batch_limit)
+            .all()
+        )
+        watchlists = core_watchlists + discovered_watchlists
         for wl in watchlists:
             company = wl.company
             if not company or not company.ats_provider or not company.ats_board_token:
