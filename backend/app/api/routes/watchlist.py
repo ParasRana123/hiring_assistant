@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/v1/watchlist", tags=["watchlist"])
 
 DEFAULT_SEED_COMPANIES = [
     # Indian Startups & Product Companies (Verified Live ATS)
+    ("CLO Virtual Fashion", "3D Fashion Tech (Bengaluru/Global)", "lever", "clovirtualfashion", None),
     ("Groww", "Fintech (India)", "greenhouse", "groww", None),
     ("Meesho", "E-Commerce (India)", "lever", "meesho", None),
     ("Zeta", "Fintech (India)", "lever", "zeta", None),

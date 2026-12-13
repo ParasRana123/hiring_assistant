@@ -409,6 +409,7 @@ async def sync_ats_company(
                 source_is_structured_ats=True,
             ),
             notify=notify,
+            persist_reject=not company.is_discovered_outside_watchlist,
         )
         new_or_updated += 1
 

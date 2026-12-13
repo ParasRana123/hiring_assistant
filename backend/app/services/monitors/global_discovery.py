@@ -255,11 +255,101 @@ async def fetch_hn_startup_hiring(limit: int = 30) -> List[RawCandidate]:
     return out
 
 
-async def sync_global_discovery(db: Session, *, notify: bool = True) -> dict[str, int]:
+SIMPLIFY_COMMUNITY_JSON_FEEDS = [
+    (
+        "simplify_internships_2026",
+        "https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json",
+        "INTERNSHIP",
+    ),
+    (
+        "simplify_newgrad_2026",
+        "https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json",
+        "FRESHER_FULLTIME",
+    ),
+]
+
+
+async def fetch_simplify_community_jobs(limit_per_feed: int = 120) -> tuple[List[RawCandidate], List[tuple[str, str]]]:
     """
-    Poll global public job sources (outside the user's watchlist), filter strictly,
-    and auto-register newly discovered company ATS boards.
+    Fetch active Software/AI/ML/Data Internships & New-Grad listings from public SimplifyJobs feeds,
+    prioritizing India & Remote listings, while also returning all (company_name, url) pairs
+    so their Lever/Greenhouse/Ashby/Workday boards can be auto-registered.
     """
+    candidates: List[RawCandidate] = []
+    discovered_links: List[tuple[str, str]] = []
+
+    async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+        for feed_name, url, _default_cat in SIMPLIFY_COMMUNITY_JSON_FEEDS:
+            try:
+                resp = await client.get(url, headers=BOT_HEADERS)
+                resp.raise_for_status()
+                rows = resp.json()
+            except Exception as exc:
+                logger.warning("Failed to fetch community feed %s: %s", feed_name, exc)
+                continue
+
+            if not isinstance(rows, list):
+                continue
+
+            active_rows = [
+                r
+                for r in rows
+                if isinstance(r, dict) and r.get("active") is True and r.get("is_visible") is not False
+            ]
+
+            # Collect ATS links across ALL active rows for automatic company discovery
+            for r in active_rows:
+                comp = str(r.get("company_name") or "").strip()
+                job_url = str(r.get("url") or "").strip()
+                if comp and job_url:
+                    discovered_links.append((comp, job_url))
+
+            # Prioritize India & Remote & newest listings for direct ingestion
+            def _sort_key(item: dict) -> tuple[int, float]:
+                locs = " ".join(str(x) for x in (item.get("locations") or []))
+                is_india = 1 if any(k in locs.lower() for k in ("india", "bengaluru", "bangalore", "hyderabad", "noida", "gurugram", "pune", "mumbai", "chennai")) else 0
+                ts = float(item.get("date_posted") or 0)
+                return (is_india, ts)
+
+            active_rows.sort(key=_sort_key, reverse=True)
+            for r in active_rows[:limit_per_feed]:
+                title = str(r.get("title") or "")
+                company = str(r.get("company_name") or "")
+                locs = ", ".join(str(x) for x in (r.get("locations") or [])) or "Unspecified"
+                terms = ", ".join(str(x) for x in (r.get("terms") or []))
+                cat = str(r.get("category") or "")
+                job_url = str(r.get("url") or "")
+                pub_at = None
+                if isinstance(r.get("date_posted"), (int, float)) and r["date_posted"] > 0:
+                    pub_at = datetime.fromtimestamp(float(r["date_posted"]), tz=timezone.utc)
+                is_new_grad = "newgrad" in feed_name
+                exp_hint = "0-1 years / New Grad." if is_new_grad else ""
+                candidates.append(
+                    RawCandidate(
+                        raw_text=f"{title} at {company}. Category: {cat}. Location: {locs}. Terms: {terms}. {exp_hint}",
+                        title_hint=title,
+                        company_hint=company,
+                        source_type=SourceType.OTHER.value,
+                        source_url=job_url,
+                        external_job_id=f"{feed_name}:{r.get('id') or compute_content_hash(job_url)[:16]}",
+                        application_url=job_url,
+                        published_at=pub_at,
+                        ingestion_channel=feed_name,
+                        source_is_structured_ats=True,
+                    )
+                )
+
+    return candidates, discovered_links
+
+
+async def sync_global_discovery(db: Session, *, notify: bool = True, max_ats_boards_to_sync: int = 25) -> dict[str, int]:
+    """
+    Poll global public job & community ATS feeds (outside the user's watchlist),
+    auto-register newly discovered company ATS boards (Lever, Greenhouse, Ashby, Workday, Keka),
+    and poll newly discovered Lever/Greenhouse/Ashby boards right away.
+    """
+    from app.services.monitors.ats_clients import sync_ats_company
+
     candidates: List[RawCandidate] = []
     source_errors = 0
 
@@ -270,16 +360,51 @@ async def sync_global_discovery(db: Session, *, notify: bool = True) -> dict[str
             source_errors += 1
             logger.warning("Global discovery source %s failed: %s", fetcher.__name__, exc)
 
+    discovered_links: List[tuple[str, str]] = []
+    try:
+        simplify_cands, simplify_links = await fetch_simplify_community_jobs()
+        candidates.extend(simplify_cands)
+        discovered_links.extend(simplify_links)
+    except Exception as exc:
+        source_errors += 1
+        logger.warning("Simplify community feed failed: %s", exc)
+
     new_count = 0
     discovered_ats = 0
     for cand in candidates:
-        opp, created = await ingest_candidate(db, cand, notify=notify)
-        if created:
+        opp, created = await ingest_candidate(db, cand, notify=notify, persist_reject=False)
+        if created and opp is not None:
             new_count += 1
-        if opp.application_url:
+        if opp is not None and opp.application_url:
             co = register_discovered_company_ats(db, opp.company_name, opp.application_url)
             if co is not None:
                 discovered_ats += 1
+
+    # Register unique ATS boards discovered across all 5,000+ community listings
+    seen_slugs: set[str] = set()
+    newly_registered_companies: List[Company] = []
+    for comp_name, url in discovered_links:
+        prov, tok = extract_ats_from_url(url)
+        if not prov or not tok or prov not in {"lever", "greenhouse", "ashby"}:
+            continue
+        key = f"{prov}:{tok.lower()}"
+        if key in seen_slugs:
+            continue
+        seen_slugs.add(key)
+        existed = db.query(Company).filter(Company.ats_provider == prov, Company.ats_board_token == tok).first()
+        co = register_discovered_company_ats(db, comp_name, url, auto_watch_discovered=True)
+        if co is not None:
+            discovered_ats += 1
+            if existed is None:
+                newly_registered_companies.append(co)
+
+    # Immediately sync a batch of newly discovered Lever/Greenhouse/Ashby boards so their jobs appear right away
+    for co in newly_registered_companies[:max_ats_boards_to_sync]:
+        try:
+            res = await sync_ats_company(db, co, notify=notify)
+            new_count += res["new_or_updated"]
+        except Exception as exc:
+            logger.debug("Initial sync failed for auto-discovered %s: %s", co.name, exc)
 
     return {
         "scanned": len(candidates),

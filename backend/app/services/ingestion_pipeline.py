@@ -104,10 +104,11 @@ async def ingest_candidate(
     notify: bool = True,
     retry_delays: Sequence[float] = (1.0, 2.0, 4.0),
     redis_coordinator: Optional[RedisCoordinator] = None,
-) -> tuple[JobOpportunity, bool]:
+    persist_reject: bool = True,
+) -> tuple[Optional[JobOpportunity], bool]:
     """
     Process a raw job/LinkedIn candidate end-to-end.
-    Returns (JobOpportunity, is_newly_created).
+    Returns (JobOpportunity | None, is_newly_created).
     """
     payload, llm_json, llm_model = await extract_opportunity(
         candidate.raw_text,
@@ -130,6 +131,16 @@ async def ingest_candidate(
         llm_model=llm_model,
         raw_llm_output=llm_json,
     )
+
+    if not persist_reject and evaluation.decision == EligibilityDecision.REJECT:
+        logger.debug(
+            "Discarded REJECT listing from %s: %s (%s)",
+            payload.company_name or candidate.company_hint,
+            payload.job_title or candidate.title_hint,
+            evaluation.reason,
+            extra={"decision": "REJECT", "source": candidate.source_type},
+        )
+        return None, False
 
     company_name = payload.company_name or candidate.company_hint or "Unknown Company"
     job_title = payload.job_title or candidate.title_hint or "Software Role (Unspecified)"

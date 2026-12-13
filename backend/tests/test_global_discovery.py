@@ -94,10 +94,16 @@ async def test_sync_global_discovery_discovers_new_companies_and_ats_boards(db_s
     respx.get("https://hn.algolia.com/api/v1/search_by_date").mock(
         return_value=httpx.Response(200, json={"hits": []})
     )
+    respx.get("https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+    respx.get("https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json").mock(
+        return_value=httpx.Response(200, json=[])
+    )
 
     res = await sync_global_discovery(db_session, notify=False)
     assert res["scanned"] == 3
-    assert res["new_opportunities"] == 3
+    assert res["new_opportunities"] == 2
     assert res["discovered_ats_boards"] == 2
 
     accepted = db_session.query(JobOpportunity).filter(

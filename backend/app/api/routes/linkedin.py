@@ -12,6 +12,7 @@ from app.services.linkedin.ingestion import (
     ingest_manual_linkedin_post,
     sync_gmail_linkedin_notifications,
 )
+from app.services.monitors.global_discovery import register_discovered_company_ats
 
 router = APIRouter(prefix="/api/v1/linkedin", tags=["linkedin"])
 
@@ -58,6 +59,12 @@ def list_linkedin_posts(
 @router.post("/ingest/url", response_model=OpportunityOut)
 async def ingest_linkedin_url(req: LinkedInManualIngestRequest, db: Session = Depends(get_db)):
     opp, _ = await ingest_manual_linkedin_post(db, req)
+    if opp and (req.application_url or req.post_url or opp.application_url):
+        register_discovered_company_ats(
+            db,
+            opp.company_name,
+            opp.application_url or req.application_url or req.post_url,
+        )
     return opp
 
 
