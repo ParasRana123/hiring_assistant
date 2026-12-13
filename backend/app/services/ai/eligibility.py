@@ -9,6 +9,28 @@ from app.schemas import EligibilityEvaluationResult, ExtractedOpportunityPayload
 from app.services.ai.extractor import SENIOR_TITLE_KEYWORDS, has_tech_keyword
 
 
+INDIA_LOCATION_PATTERNS = [
+    re.compile(r"\b" + re.escape(city) + r"\b", re.IGNORECASE)
+    for city in (
+        "India", "Bengaluru", "Bangalore", "Hyderabad", "Noida",
+        "Gurugram", "Gurgaon", "Pune", "Mumbai", "Chennai",
+        "Delhi", "New Delhi", "Delhi NCR", "NCR", "Kolkata",
+        "Ahmedabad", "Chandigarh", "Mohali", "Jaipur", "Indore",
+        "Kochi", "Coimbatore", "Thiruvananthapuram", "Trivandrum",
+    )
+]
+
+
+def is_india_location(location: Optional[str], raw_text: str = "") -> bool:
+    """Return True if the opportunity location or text targets India / major Indian tech hubs."""
+    loc_text = (location or "").strip()
+    if any(pat.search(loc_text) for pat in INDIA_LOCATION_PATTERNS):
+        return True
+    # Also check header/first lines of raw_text if structured location field was omitted
+    snippet = (raw_text or "")[:600]
+    return any(pat.search(snippet) for pat in INDIA_LOCATION_PATTERNS)
+
+
 def _has_senior_title(title: Optional[str]) -> bool:
     if not title:
         return False
@@ -24,13 +46,23 @@ def compute_relevance_score(
     payload: ExtractedOpportunityPayload,
     decision: EligibilityDecision,
     source_type: str,
+    raw_text: str = "",
 ) -> int:
     """
     Compute 0-100 relevance score.
+    India locations (Bengaluru, Hyderabad, Noida, Gurugram, etc.) get:
+    - 100 for eligible Internships
+    - 95 for eligible Fresher Full-Time roles (0-1 YOE)
     NOTE: A high relevance score can NEVER override a REJECT decision.
     """
     if decision == EligibilityDecision.REJECT:
         return 0
+
+    if decision == EligibilityDecision.ACCEPT and is_india_location(payload.location, raw_text):
+        if payload.job_category == OpportunityCategory.INTERNSHIP:
+            return 100
+        if payload.job_category == OpportunityCategory.FRESHER_FULLTIME:
+            return 95
 
     settings = get_settings()
     score = 40
@@ -67,6 +99,8 @@ def compute_relevance_score(
         SourceType.ATS_GREENHOUSE.value,
         SourceType.ATS_LEVER.value,
         SourceType.ATS_ASHBY.value,
+        SourceType.ATS_WORKDAY.value,
+        SourceType.ATS_KEKA.value,
     }:
         score += 5
 
@@ -157,7 +191,7 @@ def evaluate_eligibility(
     if payload.job_category == OpportunityCategory.INTERNSHIP:
         if not _has_tech_role(payload.job_title, raw_text):
             triggers.append("internship_missing_tech_confirmation")
-            score = compute_relevance_score(payload, EligibilityDecision.NEEDS_REVIEW, source_type)
+            score = compute_relevance_score(payload, EligibilityDecision.NEEDS_REVIEW, source_type, raw_text)
             return EligibilityEvaluationResult(
                 decision=EligibilityDecision.NEEDS_REVIEW,
                 category=OpportunityCategory.INTERNSHIP,
@@ -168,7 +202,7 @@ def evaluate_eligibility(
                 raw_llm_output=raw_llm_output,
             )
         triggers.append("eligible_tech_internship")
-        score = compute_relevance_score(payload, EligibilityDecision.ACCEPT, source_type)
+        score = compute_relevance_score(payload, EligibilityDecision.ACCEPT, source_type, raw_text)
         return EligibilityEvaluationResult(
             decision=EligibilityDecision.ACCEPT,
             category=OpportunityCategory.INTERNSHIP,
@@ -197,7 +231,7 @@ def evaluate_eligibility(
 
         if exp_within_limit or has_strong_grad_eligibility:
             triggers.append("eligible_fresher_0_1_yoe")
-            score = compute_relevance_score(payload, EligibilityDecision.ACCEPT, source_type)
+            score = compute_relevance_score(payload, EligibilityDecision.ACCEPT, source_type, raw_text)
             return EligibilityEvaluationResult(
                 decision=EligibilityDecision.ACCEPT,
                 category=OpportunityCategory.FRESHER_FULLTIME,
@@ -210,7 +244,7 @@ def evaluate_eligibility(
 
         # Experience unspecified and fresher eligibility not firmly established -> NEEDS REVIEW
         triggers.append("missing_experience_needs_review")
-        score = compute_relevance_score(payload, EligibilityDecision.NEEDS_REVIEW, source_type)
+        score = compute_relevance_score(payload, EligibilityDecision.NEEDS_REVIEW, source_type, raw_text)
         return EligibilityEvaluationResult(
             decision=EligibilityDecision.NEEDS_REVIEW,
             category=OpportunityCategory.FRESHER_FULLTIME,
@@ -224,7 +258,7 @@ def evaluate_eligibility(
     # 7. Ambiguous tech hiring post (e.g., "Our engineering team is expanding. Interested developers can DM me.")
     if _has_tech_role(payload.job_title, raw_text):
         triggers.append("ambiguous_role_or_experience")
-        score = compute_relevance_score(payload, EligibilityDecision.NEEDS_REVIEW, source_type)
+        score = compute_relevance_score(payload, EligibilityDecision.NEEDS_REVIEW, source_type, raw_text)
         return EligibilityEvaluationResult(
             decision=EligibilityDecision.NEEDS_REVIEW,
             category=OpportunityCategory.UNKNOWN,

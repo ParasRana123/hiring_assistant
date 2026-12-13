@@ -14,8 +14,27 @@ from app.services.monitors.global_discovery import probe_company_ats_board
 router = APIRouter(prefix="/api/v1/watchlist", tags=["watchlist"])
 
 DEFAULT_SEED_COMPANIES = [
+    # Indian Startups & Product Companies (Verified Live ATS)
+    ("Groww", "Fintech (India)", "greenhouse", "groww", None),
+    ("Meesho", "E-Commerce (India)", "lever", "meesho", None),
+    ("Zeta", "Fintech (India)", "lever", "zeta", None),
+    ("Hevo Data", "Data SaaS (India)", "lever", "hevo", None),
+    ("Druva", "Cloud Data (India)", "greenhouse", "druva", None),
+    ("Rubrik", "Cloud Security (India/Global)", "greenhouse", "rubrik", None),
+    ("Zscaler", "Cybersecurity (India/Global)", "greenhouse", "zscaler", None),
+    # Workday Enterprise (India + Global)
+    ("Salesforce", "Enterprise Cloud", "workday", "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site", None),
+    ("Mastercard", "Fintech", "workday", "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers", None),
+    # Global AI, Cloud & Product Companies (Verified Live ATS)
     ("Notion", "Productivity & AI", "ashby", "notion", None),
     ("Perplexity", "AI Search", "ashby", "perplexity", None),
+    ("Supabase", "Developer Tools", "ashby", "supabase", None),
+    ("Replit", "Developer Tools & AI", "ashby", "replit", None),
+    ("Cohere", "AI Models", "ashby", "cohere", None),
+    ("ElevenLabs", "AI Audio", "ashby", "elevenlabs", None),
+    ("Render", "Cloud Platform", "ashby", "render", None),
+    ("Ramp", "Fintech", "ashby", "ramp", None),
+    ("Linear", "Developer Tools", "ashby", "linear", None),
     ("MongoDB", "Databases & Cloud", "greenhouse", "mongodb", None),
     ("Figma", "Design & SaaS", "greenhouse", "figma", None),
     ("Databricks", "Data & AI", "greenhouse", "databricks", None),
@@ -24,8 +43,18 @@ DEFAULT_SEED_COMPANIES = [
     ("Coinbase", "Fintech & Crypto", "greenhouse", "coinbase", None),
     ("Stripe", "Fintech", "greenhouse", "stripe", None),
     ("Palantir", "Data & AI", "lever", "palantir", None),
-    ("Ramp", "Fintech", "ashby", "ramp", None),
-    ("Linear", "Developer Tools", "ashby", "linear", None),
+    ("Okta", "Identity & Security", "greenhouse", "okta", None),
+    ("Twilio", "Cloud Comms", "greenhouse", "twilio", None),
+    ("GitLab", "DevOps", "greenhouse", "gitlab", None),
+    ("Reddit", "Consumer Social", "greenhouse", "reddit", None),
+    ("Airbnb", "Consumer Tech", "greenhouse", "airbnb", None),
+    ("Dropbox", "Cloud Storage", "greenhouse", "dropbox", None),
+    ("Lyft", "Mobility", "greenhouse", "lyft", None),
+    ("Robinhood", "Fintech", "greenhouse", "robinhood", None),
+    ("Pinterest", "Consumer Tech", "greenhouse", "pinterest", None),
+    ("Scale AI", "AI Data", "greenhouse", "scaleai", None),
+    ("Zoox", "Autonomous Vehicles", "lever", "zoox", None),
+    # Career-page & LinkedIn-tracked Indian Tech
     ("Razorpay", "Fintech", None, None, "https://razorpay.com/jobs/"),
     ("Flipkart", "E-Commerce", None, None, "https://www.flipkartcareers.com/"),
     ("Atlassian", "Enterprise SaaS", None, None, "https://www.atlassian.com/company/careers"),
@@ -33,10 +62,8 @@ DEFAULT_SEED_COMPANIES = [
     ("Microsoft", "Big Tech", None, None, "https://careers.microsoft.com/"),
     ("Amazon", "Big Tech", None, None, "https://www.amazon.jobs/"),
     ("Zepto", "Quick Commerce", None, None, "https://www.zeptonow.com/careers"),
-    ("Meesho", "E-Commerce", None, None, "https://www.meesho.io/jobs"),
     ("PhonePe", "Fintech", None, None, "https://www.phonepe.com/careers/"),
     ("Swiggy", "Consumer Tech", None, None, "https://careers.swiggy.com/"),
-    ("Zomato", "Consumer Tech", None, None, "https://www.zomato.com/careers"),
 ]
 
 

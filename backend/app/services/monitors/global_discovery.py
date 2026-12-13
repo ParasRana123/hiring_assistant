@@ -25,6 +25,8 @@ ATS_URL_PATTERNS = [
     ("greenhouse", re.compile(r"https?://(?:boards|job-boards)\.greenhouse\.io/([a-zA-Z0-9_-]+)", re.IGNORECASE)),
     ("lever", re.compile(r"https?://jobs\.lever\.co/([a-zA-Z0-9_.-]+)", re.IGNORECASE)),
     ("ashby", re.compile(r"https?://jobs\.ashbyhq\.com/([a-zA-Z0-9_.-]+)", re.IGNORECASE)),
+    ("workday", re.compile(r"(https?://[a-zA-Z0-9_-]+\.wd\d+\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?[a-zA-Z0-9_-]+)", re.IGNORECASE)),
+    ("keka", re.compile(r"(https?://[a-zA-Z0-9_-]+\.keka\.com/careers)", re.IGNORECASE)),
 ]
 
 
@@ -115,6 +117,13 @@ async def probe_company_ats_board(company_name: str, timeout: float = 6.0) -> tu
                 r = await client.get(f"https://api.ashbyhq.com/posting-api/job-board/{cand}", headers=BOT_HEADERS)
                 if r.status_code == 200 and isinstance(r.json().get("jobs"), list):
                     return "ashby", cand
+            except Exception:
+                pass
+            try:
+                keka_url = f"https://{cand}.keka.com/careers"
+                r = await client.get(keka_url, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code == 200 and "invalid tenant" not in r.text.lower():
+                    return "keka", keka_url
             except Exception:
                 pass
     return None, None

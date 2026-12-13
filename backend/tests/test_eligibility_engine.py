@@ -152,6 +152,42 @@ def test_high_relevance_signals_never_override_reject():
     assert result.relevance_score == 0
 
 
+@pytest.mark.parametrize("city", ["Bengaluru", "Hyderabad", "Noida", "Gurugram", "Pune", "India"])
+def test_india_priority_100_internship_and_95_fresher(city):
+    intern_payload = ExtractedOpportunityPayload(
+        company_name="Meesho",
+        job_title="Software Engineer Intern",
+        job_category=OpportunityCategory.INTERNSHIP,
+        location=city,
+        is_hiring_announcement=True,
+    )
+    intern_res = evaluate_eligibility(
+        intern_payload,
+        raw_text=f"Software Engineer Intern in {city}",
+        source_type=SourceType.ATS_LEVER.value,
+    )
+    assert intern_res.decision == EligibilityDecision.ACCEPT
+    assert intern_res.relevance_score == 100
+
+    fresher_payload = ExtractedOpportunityPayload(
+        company_name="Groww",
+        job_title="Associate Software Engineer",
+        job_category=OpportunityCategory.FRESHER_FULLTIME,
+        experience_min_years=0.0,
+        experience_max_years=1.0,
+        location=city,
+        is_hiring_announcement=True,
+        is_fresher_or_grad_explicit=True,
+    )
+    fresher_res = evaluate_eligibility(
+        fresher_payload,
+        raw_text=f"Associate Software Engineer (0-1 years) in {city}",
+        source_type=SourceType.ATS_GREENHOUSE.value,
+    )
+    assert fresher_res.decision == EligibilityDecision.ACCEPT
+    assert fresher_res.relevance_score == 95
+
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_ollama_client_parses_mocked_llm_response():

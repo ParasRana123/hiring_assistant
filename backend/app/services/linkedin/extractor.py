@@ -32,8 +32,10 @@ KNOWN_SKILLS = [
 
 KNOWN_LOCATIONS = [
     "Bengaluru", "Bangalore", "Hyderabad", "Pune", "Mumbai", "Chennai",
-    "Gurugram", "Gurgaon", "Noida", "Delhi NCR", "Delhi", "Remote", "India",
-    "San Francisco", "New York", "Seattle", "Austin", "London",
+    "Gurugram", "Gurgaon", "Noida", "Delhi NCR", "New Delhi", "Delhi", "NCR",
+    "Kolkata", "Ahmedabad", "Chandigarh", "Mohali", "Jaipur", "Indore",
+    "Kochi", "Coimbatore", "Thiruvananthapuram", "Remote", "India",
+    "San Francisco", "New York", "Seattle", "Austin", "London", "Dublin",
 ]
 
 
@@ -172,7 +174,12 @@ def extract_location(text: str) -> Optional[str]:
     """Extract city/remote location if present."""
     for loc in KNOWN_LOCATIONS:
         if re.search(r"\b" + re.escape(loc) + r"\b", text, re.IGNORECASE):
-            return "Bengaluru" if loc.lower() == "bangalore" else loc
+            low = loc.lower()
+            if low == "bangalore":
+                return "Bengaluru"
+            if low == "gurgaon":
+                return "Gurugram"
+            return loc
     return None
 
 

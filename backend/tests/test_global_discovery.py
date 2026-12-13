@@ -17,6 +17,11 @@ def test_extract_ats_from_url():
     assert extract_ats_from_url("https://boards.greenhouse.io/razorpay/jobs/123") == ("greenhouse", "razorpay")
     assert extract_ats_from_url("https://jobs.lever.co/atlassian/abc-123") == ("lever", "atlassian")
     assert extract_ats_from_url("https://jobs.ashbyhq.com/linear/xyz") == ("ashby", "linear")
+    assert extract_ats_from_url("https://salesforce.wd12.myworkdayjobs.com/en-US/External_Career_Site/job/123") == (
+        "workday",
+        "https://salesforce.wd12.myworkdayjobs.com/en-US/External_Career_Site",
+    )
+    assert extract_ats_from_url("https://acme.keka.com/careers/jobdetails/123") == ("keka", "https://acme.keka.com/careers")
     assert extract_ats_from_url("https://example.com/careers") == (None, None)
 
 

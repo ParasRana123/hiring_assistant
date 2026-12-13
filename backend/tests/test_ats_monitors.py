@@ -176,3 +176,81 @@ async def test_career_page_and_rss_monitors(db_session):
     res_rss = await sync_rss_job_feed(db_session, "https://startupboard.test/jobs.rss", notify=False)
     assert res_rss["ingested"] == 1
     assert db_session.query(JobOpportunity).filter(JobOpportunity.eligibility_decision == "ACCEPT").count() == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_workday_and_keka_ats_monitors(db_session):
+    wd_co = Company(
+        name="Salesforce",
+        slug="salesforce",
+        ats_provider="workday",
+        ats_board_token="https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
+    )
+    keka_co = Company(
+        name="StartupKeka",
+        slug="startupkeka",
+        ats_provider="keka",
+        ats_board_token="startupkeka|11111111-2222-3333-4444-555555555555",
+    )
+    db_session.add_all([wd_co, keka_co])
+    db_session.commit()
+
+    respx.post("https://salesforce.wd12.myworkdayjobs.com/wday/cxs/salesforce/External_Career_Site/jobs").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 1,
+                "jobPostings": [
+                    {
+                        "title": "Software Engineering Intern (Summer 2027)",
+                        "locationsText": "India - Hyderabad",
+                        "externalPath": "/job/India---Hyderabad/SWE-Intern_JR100",
+                    }
+                ],
+            },
+        )
+    )
+    respx.get(
+        "https://salesforce.wd12.myworkdayjobs.com/wday/cxs/salesforce/External_Career_Site/job/India---Hyderabad/SWE-Intern_JR100"
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "jobPostingInfo": {
+                    "location": "Hyderabad, India",
+                    "externalUrl": "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site/job/SWE-Intern_JR100",
+                    "jobDescription": "<p>Software Engineering Intern for 2027 graduates in Hyderabad.</p>",
+                }
+            },
+        )
+    )
+    respx.get(
+        "https://startupkeka.keka.com/careers/api/embedjobs/default/active/11111111-2222-3333-4444-555555555555"
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "id": "keka-job-1",
+                    "title": "Associate Software Engineer",
+                    "jobLocations": [{"city": "Bengaluru"}],
+                    "experience": "0-1 years",
+                    "description": "<p>Fresher Python & FastAPI Backend Developer in Bengaluru.</p>",
+                    "publishedOn": "2026-12-12T09:00:00Z",
+                }
+            ],
+        )
+    )
+
+    r_wd = await sync_ats_company(db_session, wd_co, notify=False)
+    r_keka = await sync_ats_company(db_session, keka_co, notify=False)
+    assert r_wd["new_or_updated"] == 1
+    assert r_keka["new_or_updated"] == 1
+
+    wd_opp = db_session.query(JobOpportunity).filter(JobOpportunity.company_name == "Salesforce").one()
+    keka_opp = db_session.query(JobOpportunity).filter(JobOpportunity.company_name == "StartupKeka").one()
+    assert wd_opp.eligibility_decision == EligibilityDecision.ACCEPT.value
+    assert wd_opp.relevance_score == 100
+    assert keka_opp.eligibility_decision == EligibilityDecision.ACCEPT.value
+    assert keka_opp.relevance_score == 95

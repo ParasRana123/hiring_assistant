@@ -93,10 +93,12 @@ export const WatchlistPage: React.FC = () => {
             <option value="greenhouse">Greenhouse ATS</option>
             <option value="lever">Lever ATS</option>
             <option value="ashby">Ashby ATS</option>
+            <option value="workday">Workday Careers</option>
+            <option value="keka">Keka Hire</option>
           </select>
           <input
             type="text"
-            placeholder="ATS Board Token (e.g. stripe)"
+            placeholder="ATS Token or Workday/Keka URL"
             value={atsToken}
             onChange={(e) => setAtsToken(e.target.value)}
             className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
@@ -176,6 +178,18 @@ export const WatchlistPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
+              {!item.ats_provider && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await api.probeAts(item.id);
+                    await load();
+                  }}
+                  className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20"
+                >
+                  Auto-Detect ATS
+                </button>
+              )}
               <button
                 type="button"
                 onClick={async () => {

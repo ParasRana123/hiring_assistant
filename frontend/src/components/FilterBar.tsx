@@ -70,6 +70,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           <option value="ATS_GREENHOUSE">Greenhouse ATS</option>
           <option value="ATS_LEVER">Lever ATS</option>
           <option value="ATS_ASHBY">Ashby ATS</option>
+          <option value="ATS_WORKDAY">Workday Careers</option>
+          <option value="ATS_KEKA">Keka Hire</option>
           <option value="CAREER_PAGE">Career Page</option>
           <option value="RSS_FEED">Startup / RSS</option>
         </select>

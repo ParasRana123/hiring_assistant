@@ -99,7 +99,13 @@ def find_existing_opportunity(
     # 5. Fuzzy title similarity within the same company (fast short-string check)
     comp_slug = slugify_company(company_name)
     norm_title = normalize_title(title)
-    is_structured_ats = source_type in {"ATS_GREENHOUSE", "ATS_LEVER", "ATS_ASHBY"}
+    is_structured_ats = source_type in {
+        "ATS_GREENHOUSE",
+        "ATS_LEVER",
+        "ATS_ASHBY",
+        "ATS_WORKDAY",
+        "ATS_KEKA",
+    }
     if comp_slug != "unknown-company":
         candidates = (
             db.query(JobOpportunity)

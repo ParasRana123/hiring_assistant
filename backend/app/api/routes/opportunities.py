@@ -111,7 +111,7 @@ def list_opportunities(
         query = query.filter(JobOpportunity.is_saved.is_(True))
 
     rows = (
-        query.order_by(JobOpportunity.first_detected_at.desc(), JobOpportunity.relevance_score.desc())
+        query.order_by(JobOpportunity.relevance_score.desc(), JobOpportunity.first_detected_at.desc())
         .offset(offset)
         .limit(limit)
         .all()

@@ -13,6 +13,8 @@ SOURCE_LABELS = {
     SourceType.ATS_GREENHOUSE.value: "Greenhouse ATS",
     SourceType.ATS_LEVER.value: "Lever ATS",
     SourceType.ATS_ASHBY.value: "Ashby ATS",
+    SourceType.ATS_WORKDAY.value: "Workday Careers",
+    SourceType.ATS_KEKA.value: "Keka Hire",
     SourceType.CAREER_PAGE.value: "Company Careers Page",
     SourceType.RSS_FEED.value: "Startup / RSS Job Feed",
     SourceType.OTHER.value: "Hiring Source",
