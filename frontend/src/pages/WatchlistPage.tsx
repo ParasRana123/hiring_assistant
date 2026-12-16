@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Building2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Building2, Download, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api, WatchlistItem } from "../api/client";
 
 export const WatchlistPage: React.FC = () => {
@@ -51,16 +51,25 @@ export const WatchlistPage: React.FC = () => {
             Prioritize product companies &amp; startups while still discovering companies outside your watchlist.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={async () => {
-            await api.seedWatchlist();
-            await load();
-          }}
-          className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25"
-        >
-          <Sparkles className="h-4 w-4" /> Seed Top Tech Companies
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/api/v1/watchlist/contacts.csv"
+            download="company_hr_contacts.csv"
+            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+          >
+            <Download className="h-4 w-4" /> Export HR Contacts CSV
+          </a>
+          <button
+            type="button"
+            onClick={async () => {
+              await api.seedWatchlist();
+              await load();
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25"
+          >
+            <Sparkles className="h-4 w-4" /> Seed Top Tech Companies
+          </button>
+        </div>
       </div>
 
       <form

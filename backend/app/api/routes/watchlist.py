@@ -2,12 +2,14 @@
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.session import get_db
 from app.models.entities import Company, CompanyWatchlist, JobOpportunity
 from app.models.enums import EligibilityDecision
 from app.schemas import WatchlistCreateRequest, WatchlistItemOut, WatchlistUpdateRequest
+from app.services.contacts_exporter import build_company_hr_contacts, render_contacts_csv
 from app.services.dedup import slugify_company
 from app.services.monitors.global_discovery import probe_company_ats_board
 
@@ -260,3 +262,15 @@ async def auto_probe_company_ats(watchlist_id: int, db: Session = Depends(get_db
         db.commit()
         db.refresh(entry)
     return _serialize_watchlist(db, entry)
+
+
+@router.get("/contacts.csv")
+def export_company_hr_contacts_csv(db: Session = Depends(get_db)):
+    """Export all monitored companies and their verified public HR/recruiting contacts as CSV."""
+    rows = build_company_hr_contacts(db)
+    csv_text = render_contacts_csv(rows)
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="company_hr_contacts.csv"'},
+    )
