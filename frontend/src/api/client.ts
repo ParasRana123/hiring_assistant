@@ -211,6 +211,10 @@ export const api = {
   updateWatchlist: (id: number, payload: Partial<WatchlistItem>) =>
     apiFetch<WatchlistItem>(`/api/v1/watchlist/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   probeAts: (id: number) => apiFetch<WatchlistItem>(`/api/v1/watchlist/${id}/probe-ats`, { method: "POST" }),
+  enrichContacts: (maxCompanies = 250) =>
+    apiFetch<Record<string, unknown>>(`/api/v1/watchlist/enrich-contacts?max_companies=${maxCompanies}`, {
+      method: "POST",
+    }),
   deleteWatchlist: (id: number) => apiFetch<{ deleted: boolean }>(`/api/v1/watchlist/${id}`, { method: "DELETE" }),
 
   getSettings: () => apiFetch<SettingsData>("/api/v1/settings"),

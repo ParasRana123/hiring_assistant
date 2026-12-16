@@ -13,6 +13,8 @@ export const WatchlistPage: React.FC = () => {
   const [atsProvider, setAtsProvider] = useState("");
   const [atsToken, setAtsToken] = useState("");
   const [careerUrl, setCareerUrl] = useState("");
+  const [enrichMsg, setEnrichMsg] = useState<string | null>(null);
+  const [enriching, setEnriching] = useState(false);
 
   const load = async () => {
     const data = await api.getWatchlist(search || undefined, industry || undefined);
@@ -52,6 +54,27 @@ export const WatchlistPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={enriching}
+            onClick={async () => {
+              setEnriching(true);
+              setEnrichMsg(null);
+              try {
+                const res = await api.enrichContacts(300);
+                setEnrichMsg(
+                  `Scanned ${res.companies_scanned ?? 0} companies: added ${res.public_emails_added ?? 0} public emails (Apollo: ${res.apollo_status ?? "n/a"})`
+                );
+              } catch (err) {
+                setEnrichMsg(err instanceof Error ? err.message : "Enrichment failed");
+              } finally {
+                setEnriching(false);
+              }
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
+          >
+            {enriching ? "Scanning Contacts..." : "Enrich HR Contacts"}
+          </button>
           <a
             href="/api/v1/watchlist/contacts.csv"
             download="company_hr_contacts.csv"
@@ -71,6 +94,12 @@ export const WatchlistPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {enrichMsg && (
+        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-xs text-sky-200">
+          {enrichMsg}
+        </div>
+      )}
 
       <form
         onSubmit={handleAdd}

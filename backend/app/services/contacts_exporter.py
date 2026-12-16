@@ -124,6 +124,9 @@ def build_company_hr_contacts(db: Session) -> List[Dict[str, str]]:
     for rec in db.query(Recruiter).all():
         if rec.company_id is None:
             continue
+        if "@" in rec.name:
+            emails_by_company.setdefault(rec.company_id, set()).add(rec.name.strip().lower())
+            continue
         label = rec.name
         if rec.designation:
             label = f"{label} ({rec.designation})"

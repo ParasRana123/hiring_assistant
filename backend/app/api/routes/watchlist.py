@@ -1,7 +1,7 @@
 """Company Watchlist management API routes."""
 
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.models.entities import Company, CompanyWatchlist, JobOpportunity
 from app.models.enums import EligibilityDecision
 from app.schemas import WatchlistCreateRequest, WatchlistItemOut, WatchlistUpdateRequest
+from app.services.contact_enrichment import enrich_company_contacts, import_linkedin_connections_csv
 from app.services.contacts_exporter import build_company_hr_contacts, render_contacts_csv
 from app.services.dedup import slugify_company
 from app.services.monitors.global_discovery import probe_company_ats_board
@@ -274,3 +275,19 @@ def export_company_hr_contacts_csv(db: Session = Depends(get_db)):
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="company_hr_contacts.csv"'},
     )
+
+
+@router.post("/enrich-contacts")
+async def trigger_contact_enrichment(
+    max_companies: int = Query(default=250, ge=1, le=1000),
+    db: Session = Depends(get_db),
+):
+    """Enrich HR/recruiting contacts from public ATS boards (and Apollo if plan permits)."""
+    return await enrich_company_contacts(db, max_companies=max_companies)
+
+
+@router.post("/import-linkedin-connections")
+async def upload_linkedin_connections_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Import an official LinkedIn Connections.csv export to match HR contacts safely."""
+    raw = (await file.read()).decode("utf-8", errors="replace")
+    return import_linkedin_connections_csv(db, raw)

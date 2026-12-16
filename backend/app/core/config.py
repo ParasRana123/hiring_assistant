@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Public RSS / Google Alerts feeds (comma-separated URLs)
     rss_feed_urls: str = ""
 
+    # Optional Apollo.io API key
+    apollo_api_key: str = ""
+
     # Gmail OAuth 2.0
     gmail_client_secrets_file: str = "secrets/credentials.json"
     gmail_redirect_uri: str = "http://localhost:8000/api/v1/auth/gmail/callback"
